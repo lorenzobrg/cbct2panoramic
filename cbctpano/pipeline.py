@@ -16,6 +16,7 @@ ARCH_WEIGHT = {L.TOOTH_UP: 1.0, L.TOOTH_LOW: 1.0, L.PULP_UP: 1.0, L.PULP_LOW: 1.
                L.CANAL: 1.0, L.MANDIBLE: 0.15, L.SINUS: 0.02}
 RIDGE_WEIGHT, RIDGE_BAND, RIDGE_REACH = 0.15, 6.0, 15.0
 RAMUS_REACH = 35.0  # mm of lower jawbone shown behind the last tooth or canal
+PITCH = 8.0  # degrees of chin-down tip after levelling: the bite line of a conventional panoramic
 
 
 def _cells(xy, w, extra=None):
@@ -146,13 +147,20 @@ def _jaw_mask(pts, jaw):
     return keep | metal
 
 
-def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pitch=0.0):
+def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pitch=None):
     """seg: (Z, Y, X) uint8 label array in the canonical layout (z down, y back, x to the patient's right).
 
     jaw: "both", or "upper" / "lower" to build the panoramic around one jaw only, in that jaw's own occlusal frame.
-    tilt: level the occlusal plane (estimated from the teeth). pitch: degrees by which the head is then tipped
-    chin-down (front of the bite lower than the back), the position of a conventional panoramic.
-    min_slab: thickness (mm) of the sampled slab where no structure asks for more."""
+    tilt: level the occlusal plane (estimated from the teeth); False keeps the head as it sat in the scanner.
+    pitch: degrees by which the head is then tipped chin-down (front of the bite lower than the back). Default:
+    PITCH, the position of a conventional panoramic, for a levelled image of both jaws; 0 with tilt=False and for
+    one jaw (tipping a single jaw brings the teeth of the other into the corners of its image).
+    min_slab: thickness (mm) of the sampled slab where no structure asks for more.
+
+    Two frames are used. The arch curve and where it ends are found in the levelled head (looking straight down on
+    the bite plane, where the dentition is a clean horseshoe): they are anatomy, and must not depend on how the head
+    is then viewed. The image is built in the viewing frame (levelled and tipped, or as scanned): the same curve
+    seen along that frame's vertical, with the focal surface and the slab fitted there."""
     info = {}
     pts = extract_points(seg, spacing, device)
     far, proper = _far_fragments(pts)
@@ -164,19 +172,24 @@ def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pi
         proper = pts.of(*L.CRITICAL)
     if len(pts.xyz) == 0:
         raise ValueError("the segmentation is empty" if jaw == "both" else f"no {jaw} jaw in the segmentation")
-    ab, n_teeth = occlusal_tilt(pts) if tilt else (np.zeros(2), 0)
+    ab, n_teeth = occlusal_tilt(pts)
     info["tilt_deg"] = float(np.degrees(np.arctan(np.linalg.norm(ab))))
     info["tilt_teeth"] = n_teeth
     # how the head sat in the scanner: + pitch = chin down (the bite line would smile), + roll = patient's right lower
     info["scan_pitch_deg"] = float(np.degrees(np.arctan(-ab[1])))
     info["scan_roll_deg"] = float(np.degrees(np.arctan(ab[0])))
-    R = frame_from_tilt(ab)
+    R_fit = frame_from_tilt(ab)  # the levelled head
+    R = R_fit if tilt else np.eye(3)  # the viewing frame
+    pitch = (PITCH if tilt and jaw == "both" else 0.0) if pitch is None else float(pitch)
     if pitch:
         c, s_ = np.cos(np.radians(pitch)), np.sin(np.radians(pitch))
         R = np.array([[1.0, 0.0, 0.0], [0.0, c, s_], [0.0, -s_, c]]) @ R
-    info["pitch_deg"] = float(pitch)
+    info["pitch_deg"] = pitch
+    info["levelled"] = bool(tilt)
     c0 = pts.xyz.mean(0).cpu().numpy().astype(np.float64)
-    q = rotate(pts.xyz - torch.as_tensor(c0, dtype=torch.float32, device=device), R.T)
+    q_fit = rotate(pts.xyz - torch.as_tensor(c0, dtype=torch.float32, device=device), R_fit.T)
+    same_frame = np.allclose(R, R_fit)
+    q = q_fit if same_frame else rotate(pts.xyz - torch.as_tensor(c0, dtype=torch.float32, device=device), R.T)
 
     # arch evidence, accumulated on a 1 mm horizontal grid
     aw = torch.zeros(16, device=device)
@@ -187,14 +200,16 @@ def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pi
     upper_bone = pts.of(L.MAXILLA)
     if use.any():
         side = torch.as_tensor(L.SIDE_OF.astype(np.float32), device=device)[pts.label[use]] * w[use]
-        cxy, cw, cside = _cells(q[use, :2], w[use], side)
+        cxy, cw, cside = _cells(q_fit[use, :2], w[use], side)
+        z_curve = float((q_fit[use, 2] * w[use]).sum() / w[use].sum())  # height of the plane the curve is drawn in
         solid = _drop_specks(cxy, cw)
         cxy, cw, cside = cxy[solid], cw[solid], cside[solid]
         arch = fit_arch(cxy, cw, np.sign(cside), log=info)
     elif upper_bone.any():
         # nothing but upper jawbone: start from its lowest slab, the alveolar process in a dental field of view
-        zb = q[upper_bone, 2]
-        slab = q[upper_bone][zb > torch.quantile(zb[:: max(1, len(zb) // 500_000)], 0.995) - 8.0]
+        zb = q_fit[upper_bone, 2]
+        slab = q_fit[upper_bone][zb > torch.quantile(zb[:: max(1, len(zb) // 500_000)], 0.995) - 8.0]
+        z_curve = float(slab[:, 2].mean())
         cxy, cw = _cells(slab[:, :2], torch.full((len(slab),), 1.0, device=device))
         solid = _drop_specks(cxy, cw)
         cxy, cw = cxy[solid], cw[solid]
@@ -206,7 +221,7 @@ def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pi
         # Where teeth and mandible leave the arch undetermined, follow the upper alveolar ridge. The ridge is looked
         # for near the current curve, so a few rounds let the curve walk onto it.
         for _ in range(3):
-            ridge = _ridge_evidence(arch, q[upper_bone])
+            ridge = _ridge_evidence(arch, q_fit[upper_bone])
             if ridge is None or not len(ridge):
                 break
             rxy, rw = _cells(ridge[:, :2], torch.full((len(ridge),), RIDGE_WEIGHT, device=device))
@@ -224,7 +239,7 @@ def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pi
         # extent along the arch: everything that matters, plus a margin
         pad = 40.0
         ext = Arch(_extend(arch.xy, pad, arch.step), arch.step)
-        s, d = ext.project(q[:, :2])
+        s, d = ext.project(q_fit[:, :2])
         span = pts.of(*L.CRITICAL, L.MANDIBLE) & (d.abs() < 25)
         if span.any():
             sub = s[span][:: max(1, int(span.sum()) // 500_000)]
@@ -241,6 +256,12 @@ def build_geometry(seg, spacing, device, jaw="both", tilt=True, min_slab=8.0, pi
         b = int(np.clip(np.ceil(s_hi / arch.step), a + 1, len(ext.xy) - 1))
         arch = Arch(ext.xy[a:b + 1], arch.step)
         s = s - a * arch.step
+        if not same_frame:
+            # the same curve, drawn at the height of the dentition, seen along the viewing frame's vertical. Point
+            # for point: every column of the image keeps facing the anatomy it faces in the levelled view
+            seen = np.column_stack([arch.xy, np.full(len(arch.xy), z_curve)]) @ (R @ R_fit.T).T
+            arch = Arch(seen[:, :2], arch.step)
+            s, d = arch.project(q[:, :2])
 
         # vertical extent: from above the upper roots (sinuses included, when segmented) to below the chin
         zq = q[:, 2]

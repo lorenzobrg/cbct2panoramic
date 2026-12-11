@@ -79,7 +79,7 @@ class Panoramic:
 
 
 def panoramic(image, seg=None, *, styles=("xray",), jaw="both", pixel=None, orientation="header", device=None,
-              segmenter=None, tilt=True, pitch=0.0, min_slab=8.0, slice_mm=1.5, sharpen=None, window=None, gamma=None, bits=8,
+              segmenter=None, tilt=True, pitch=None, min_slab=8.0, slice_mm=1.5, sharpen=None, window=None, gamma=None, bits=8,
               crop=True):
     """Panoramic images of a CBCT scan.
 
@@ -87,7 +87,8 @@ def panoramic(image, seg=None, *, styles=("xray",), jaw="both", pixel=None, orie
     to compute it with `segmenter` (from segment.load_segmenter; one is created when missing).
     styles: any of "xray", "mean", "mip", "slice". jaw: "both", "upper" or "lower".
     tilt: level the bite (occlusal plane) whatever the head's position in the scanner. pitch: degrees of chin-down
-    tip added after that; 0 gives a flat bite line, about 8 the gentle smile of a conventional panoramic.
+    tip added after that; the default, 8, gives the gentle smile of a conventional panoramic, 0 a flat bite line.
+    With tilt=False (the head as it sat in the scanner) and with one jaw only, the default pitch is 0.
     pixel: mm per pixel (default: 0.2, or the scan's finest spacing when that is smaller). orientation: "header" trusts the file's orientation,
     "raw" takes the array as stored (ToothFairy3 files, already in the right layout but with headers that lie).
     Returns a Panoramic."""

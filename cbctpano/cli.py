@@ -63,11 +63,12 @@ def main(argv=None):
     p.add_argument("--slab", type=float, default=8.0, help="minimum slab thickness in mm (default 8); the slab is "
                                                            "always thick enough to hold teeth, pulps and canals")
     p.add_argument("--slice-thickness", type=float, default=1.5, help="thickness in mm of the 'slice' style")
-    p.add_argument("--no-tilt", action="store_true", help="keep the scan's vertical axis instead of levelling the "
-                                                          "occlusal plane")
-    p.add_argument("--pitch", type=float, default=0.0, metavar="DEG",
-                   help="tip the head chin-down by DEG after levelling: 0 (default) gives a flat bite line, about 8 "
-                        "the gentle smile of a conventional panoramic")
+    p.add_argument("--pitch", type=float, metavar="DEG",
+                   help="degrees by which the head is tipped chin-down after its bite is levelled: 8 (default) gives "
+                        "the gentle smile of a conventional panoramic, 0 a flat bite line (0 is the default with "
+                        "--jaw upper/lower and with --no-tilt)")
+    p.add_argument("--no-tilt", action="store_true", help="show the head as it sat in the scanner: no levelling, "
+                                                          "and no pitch unless --pitch is given")
     p.add_argument("--sharpen", type=float, help="unsharp-mask amount (default: 0.8 xray, 0.5 mean, 0 mip and slice)")
     p.add_argument("--window", type=float, nargs=2, metavar=("LOW", "HIGH"),
                    help="intensity window in scan units (default: automatic)")

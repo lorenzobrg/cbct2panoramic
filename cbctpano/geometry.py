@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import torch
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, label
 
 from . import labels as L
 
@@ -462,7 +462,7 @@ BONE_REACH = 12.0  # the upper jawbone label is the whole upper skull: only what
 
 
 def fit_trough(s, z, d, group, weight, s_range, z_range, cell=1.0, margin=0.75, min_half=4.0, max_depth=30.0,
-               smooth=2.5, slope=0.2, speck=1.0):
+               smooth=2.5, slope=0.2, speck=1.0, off_focus=12.0, small=150.0):
     """Fit D and W from structure points already expressed in (s, z, d)."""
     dev = s.device
     w_ = int(np.ceil((s_range[1] - s_range[0]) / cell)) + 1
@@ -493,6 +493,18 @@ def fit_trough(s, z, d, group, weight, s_range, z_range, cell=1.0, margin=0.75, 
     crit = crit.clone()
     crit[crit.clone()] = solid
     need = (d[crit] - trough.sample(D, s[crit], z[crit])).abs()
+    # Nor may a small piece lying far off the focal surface: a streak of false metal in the cheek, 2 cm in front of
+    # the teeth, would make the whole image hazy. Beyond `off_focus` mm only groups of at least `small` mm^3 (less
+    # than the smallest tooth: an impacted or displaced tooth still counts) are followed.
+    off = need > off_focus
+    if off.any():
+        groups, n = label((volume.reshape(h_, w_, nd) > 0).cpu().numpy(), structure=np.ones((3, 3, 3)))
+        size = np.bincount(groups.ravel(), weights=volume.reshape(-1).cpu().numpy(), minlength=n + 1)
+        minor = torch.from_numpy(size[groups.ravel()] < small).to(dev)[cells3[solid]] & off
+        trough.ignored_mm3 += float(weight[crit][minor].sum())
+        crit = crit.clone()
+        crit[crit.clone()] = ~minor
+        need = need[~minor]
     req = torch.zeros(h_ * w_, device=dev).scatter_reduce_(0, flat[crit], need, "amax").reshape(h_, w_)
     # Smooth upper envelope of the requirement: it may only fall off at `slope` mm per mm away from the structures
     # that need it, so the slab never changes thickness abruptly (which would show as patches in the image).
