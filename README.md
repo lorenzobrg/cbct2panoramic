@@ -41,18 +41,18 @@ the same grid as the scan. Not every structure is needed: teeth, canals or a jaw
 ## Use
 
 ```bash
-cbct2pano scan.nii.gz                         # X-ray style, both jaws, bite levelled
+cbct2pano scan.nii.gz                         # X-ray style, both jaws, bite levelled and tipped 8° chin-down
 cbct2pano scan.nii.gz out.png --style all     # out_xray.png, out_mean.png, out_mip.png, out_slice.png
 cbct2pano scan.nii.gz --overlay --labels      # + structures in colour, + label map of the panoramic
 cbct2pano scan.nii.gz --jaw lower             # one jaw only
-cbct2pano scan.nii.gz --pitch 8               # the smile of a conventional panoramic
+cbct2pano scan.nii.gz --pitch 0               # flat bite line instead of the smile of a conventional panoramic
 cbct2pano scans/ out/ --seg segmentations/    # a folder of scans with existing segmentations
 cbct2pano ToothFairy3F_001_0000.nii.gz --orientation raw   # ToothFairy3 files (their header is not to be trusted)
 ```
 
 For each scan the command prints the image size, the pixel size, the time taken and the share of tooth, pulp and
 canal voxels inside the slab, for example
-`scan.nii.gz: 1008x408 px at 0.2 mm, 1.1 s on cuda, 100.00% of teeth/pulps/canals in the slab`.
+`scan.nii.gz: 1008x424 px at 0.2 mm, 1.1 s on cuda, 99.99% of teeth/pulps/canals in the slab`.
 
 ## What comes out
 
@@ -71,19 +71,28 @@ teeth and a bridge.
 - **Nothing important is left out.** The image is a slab of the scan seen along horizontal rays. The slab is made
   as thick as needed, where needed, for every tooth, pulp, alveolar, incisive and lingual canal, crown, bridge and
   implant to be inside it. The command prints the share of their voxels it holds (`100.00% of teeth/pulps/canals
-  in the slab`). What can be left out is only stray segmentation, of two kinds. An isolated speck under 1 mm³ (a
-  few voxels labelled as a tooth, centimetres away from it) is not allowed to thicken the slab. And a small group
-  of voxels (under 150 mm³, less than the smallest tooth) that, seen from above, lies more than 25 mm outside the
-  jaws is not allowed to stretch the image: in scans of the whole head the network labels bits of the ear region
-  and of the spine as teeth. Both are reported (`stray_mm3`) and count against the printed figure.
+  in the slab`). What can be left out is only stray segmentation, of three kinds. An isolated speck under 1 mm³ (a
+  few voxels labelled as a tooth, centimetres away from it) is not allowed to thicken the slab. Nor is a small
+  group of voxels (under 150 mm³, less than the smallest tooth) more than 12 mm off the focal surface: a streak
+  labelled as a crown in the cheek would otherwise blur the whole image. And a small group that, seen from above,
+  lies more than 25 mm outside the jaws is not allowed to stretch the image: in scans of the whole head the
+  network labels bits of the ear region and of the spine as teeth. All are reported (`stray_mm3`) and count
+  against the printed figure.
 - **The geometry cannot break.** Image rows are parallel planes of the head, image columns are vertical planes
   across the arch. There is one arch curve for both jaws, so there is no seam where two reconstructions meet. Its
   curvature is bounded so that rays of neighbouring columns never cross inside the slab (no doubled or smeared
   anatomy).
-- **Millimetres are true.** Vertical distances are exact. Horizontal distances are exact on the arch curve and
-  within a few percent on structures that sit a few millimetres in front of or behind it.
-- **Orientation is standard.** The patient's right is on the left of the image, as in a radiograph. The occlusal
-  plane is levelled (from the biting ends of the teeth), whatever the position of the head in the scanner.
+- **Millimetres are true.** Vertical distances are exact. Horizontal distances are exact on the arch curve, at the
+  height of the bite, and within a few percent on structures that sit a few millimetres in front of or behind it.
+  Because the head is shown tipped, teeth at the sides of the arch lean in the image by up to the tip angle, as
+  they do in a radiograph; `--pitch 0` shows them upright. Every pixel maps back to its exact place in the scan
+  (`--geometry`, `to_scan`), whatever the view.
+- **Orientation is standard.** The patient's right is on the left of the image, as in a radiograph. The bite plane
+  is found from the biting ends of the teeth, levelled, and tipped 8° chin-down, the position of a patient in a
+  panoramic machine, whatever the position of the head in the scanner.
+- **The view does not change what is shown.** The arch curve and the places where the image ends are found on the
+  levelled head. Tipping it (`--pitch`) or showing it as scanned (`--no-tilt`) only changes the direction it is
+  looked at from.
 
 ## Styles
 
@@ -110,22 +119,19 @@ canals are all there:
 ## Levelling the bite
 
 Heads sit differently in every scanner: over ToothFairy3 the bite plane is tipped anywhere between 15° one way and
-8° the other. By default the head is levelled on its own bite plane, so the same anatomy gives the same image
-wherever it sat. Two options change this:
+8° the other. By default the head is levelled on its own bite plane and then tipped 8° chin-down, which gives the
+upward-curved bite line of a conventional panoramic, wherever the head sat. Two options change this:
 
 | | |
 |---|---|
-| ![flat](docs/level_flat.png) default: bite levelled | ![pitch 8](docs/level_pitch8.png) `--pitch 8`: levelled, then tipped chin-down by 8° |
+| ![default](docs/level_default.png) default: levelled, then tipped chin-down by 8° | ![flat](docs/level_flat.png) `--pitch 0`: levelled, flat bite line |
 | ![as scanned](docs/level_asscanned.png) `--no-tilt`: as the head sat in the scanner (here tipped 20° the other way) | |
-
-`--pitch 8` gives the upward-curved bite line of a conventional panoramic when the whole dentition is in the scan.
-The default is the more solid of the two: see [Limits](#limits).
 
 ## One jaw at a time
 
 With the mouth open, or the jaws shifted, the single arch curve runs midway between the two dental arches and each
 jaw is seen slightly off its own axis. `--jaw upper` and `--jaw lower` build the panoramic around one jaw only,
-levelled on that jaw's own occlusal plane:
+levelled on that jaw's own occlusal plane and not tipped (`--pitch` still applies when given):
 
 | | |
 |---|---|
@@ -145,8 +151,8 @@ levelled on that jaw's own occlusal plane:
 | `--pixel MM` | 0.2 | pixel size (the scan's voxel size when that is smaller) |
 | `--slab MM` | 8 | minimum slab thickness; it grows by itself where structures need more |
 | `--slice-thickness MM` | 1.5 | thickness of the `slice` style |
-| `--no-tilt` | | keep the scanner's vertical axis instead of levelling the occlusal plane |
-| `--pitch DEG` | 0 | tip the head chin-down by this angle after levelling: 0 gives a flat bite line, about 8 the gentle smile of a conventional panoramic |
+| `--pitch DEG` | 8 | tip the head chin-down by this angle after levelling: 8 gives the gentle smile of a conventional panoramic, 0 a flat bite line (0 is the default with `--jaw upper`/`lower` and with `--no-tilt`) |
+| `--no-tilt` | | show the head as it sat in the scanner: no levelling, no tipping |
 | `--sharpen A` | per style | unsharp-mask amount (0 = off) |
 | `--window LOW HIGH` | automatic | intensity window in scan units |
 | `--gamma G` | 1 (1.6 for `mip`) | below 1 brightens soft tissue |
@@ -184,16 +190,18 @@ grey values are only read again at the very end.
 
 **2. Head frame.** Each tooth gives one dot, its biting end. A plane is fitted through the dots of both jaws (the
 bite plane), with a prior towards "no tilt" so that a few teeth in a row cannot tip the head over, and no roll when
-the teeth are all on one side. The head is turned until that plane is level. Without teeth the scanner's axes are
-kept.
+the teeth are all on one side. The head is turned until that plane is level; this levelled head is where the arch
+is looked for. It is then tipped 8° chin-down for the image. Without teeth the scanner's axes take the place of the
+bite plane.
 
-![Levelling the bite plane](docs/how_2_level.gif)
+![Levelling the bite plane, then tipping it](docs/how_2_level.gif)
 
 **3. Arch curve.** Seen from above, teeth, canals and lower jawbone form a horseshoe. A smooth open curve is fitted
 through it (mean radius per degree around a centre, opened where the horseshoe is open, then relaxed onto the middle
 of the evidence). Its ends are prolonged straight, up the rami and at most 35 mm past the last tooth or canal. Stray
 fragments of segmentation are ignored. Where teeth and mandible leave the curve undetermined, it follows the upper
-alveolar ridge instead, so an edentulous upper jaw alone is enough. There is one curve for both jaws.
+alveolar ridge instead, so an edentulous upper jaw alone is enough. There is one curve for both jaws. It is found
+looking straight down on the bite plane, then carried, point for point, into the tipped view.
 
 ![One curve through the arch](docs/how_3_arch.gif)
 
@@ -227,6 +235,11 @@ The same rules on an open mouth with shifted jaws, crowns, an implant and missin
 - 108 clinical DICOM scans from other scanners (0.08–0.24 mm voxels, from a few teeth to the whole head): no
   failure; 84 with 100% in the slab, the lowest at 96.3% (false teeth in the ear region of a whole-head scan, left
   out).
+- These two sweeps were run with the flat view (`--pitch 0`), before the tipped view became the default and before
+  the rule on small pieces off the focal surface. The current code was then run on 69 of those scans (48
+  ToothFairy3, 21 clinical), chosen to include the difficult ones, in three views. No failure; the default and the
+  `--no-tilt` images are as wide as the flat one on every scan (within 0.5 mm) with the thickest part of the slab
+  within 6 mm; 57 of the 69 have 100% in the slab with the default, the lowest again at 96.3%.
 - Synthetic variants of full scans: upper jaw only, lower jaw only, no teeth, upper jaw only without teeth, one
   side only, front teeth only, a handful of molars, canals only.
 - A synthetic phantom with known geometry (`pytest tests`): true tooth heights and arch lengths, left and right,
@@ -249,16 +262,13 @@ the back, or the opposite). `--no-tilt` keeps the edges straight and the bite li
 - One curve serves both jaws: with a large overjet or a wide open mouth the two arches are a few millimetres off
   it, which changes their horizontal scale by a few percent in opposite directions. `--jaw` removes this.
 - Without teeth the head is not levelled (there is no occlusal plane to measure): the image follows the position
-  of the head in the scanner. With the teeth of one side only, it is levelled from back to front but not rolled.
+  of the head in the scanner, tipped 8° from it. With the teeth of one side only, it is levelled from back to front
+  but not rolled.
 - The geometry is only as good as the segmentation. In scans of the whole head the network sometimes labels bone
   of the ear region as teeth. Small groups are recognised and ignored; a false group as large as a tooth is not,
   and the panoramic then runs on a few centimetres behind the jaw on that side (the dentition itself is unaffected).
 - Left and right come from the file header (`--orientation header`). A file with a wrong header gives a mirrored
   or upside-down result, as it does for the segmentation itself.
-- `--pitch` and `--no-tilt` are less solid than the default. Where the image ends and how thick the slab gets are
-  decided after the head is turned, so on scans of the whole head or of a small part of the arch these options can
-  end the image elsewhere or thicken the slab (4 of 67 scans in a side-by-side check). The dentition is still
-  there; what changes is how far the image runs behind it.
 
 ## In this repository
 

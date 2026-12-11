@@ -239,15 +239,17 @@ const STEPS = [
       <p>From here on the method is pure geometry on these shapes. The grey values are not looked at again until the last step.</p>
       <p class="fact">Drag to turn the head, scroll to zoom. Teeth are drawn glassy so the pulps show.</p>`,
     at: (t) => ({ slices: 1 - smooth(t, 0.1, 0.6) * 0.85, bone: smooth(t, 0.2, 0.7), teeth: smooth(t, 0, 0.5), soft: smooth(t, 0.5, 1) }) },
-  { name: 'Which way is up', title: 'Level the bite', dur: 9, cam: () => ({ pos: [330, 75, -60], target: [0, 0, 0] }),
+  { name: 'Which way is up', title: 'Level the bite, then tip it', dur: 9, cam: () => ({ pos: [330, 75, -60], target: [0, 0, 0] }),
     text: (C) => `<p>Heads sit differently in every scanner. Each tooth gives one dot, its <span class="g">biting end</span>, and a plane
       is fitted through them: the <span class="g">bite plane</span>. In this scan it is tilted ${deg(C.m.info.scan_pitch_deg)} in pitch and
       ${deg(C.m.info.scan_roll_deg)} in roll against the scanner's horizontal (grey).</p>
-      <p>The head is then turned until the bite plane is level. Every row of the panoramic will be a horizontal plane of this levelled head.</p>
+      <p>The head is then turned until the bite plane has no roll and slopes ${Math.round(C.m.info.pitch_deg)}° down towards the front: the
+      position of a patient in a panoramic machine, and the reason the teeth smile in the picture. Every row of the panoramic
+      will be a horizontal plane of the head in this position.</p>
       <p class="fact">${C.m.plane.teeth} teeth used. Yellow dots are teeth under a crown: they count for less.</p>`,
     at: (t) => ({ bone: 0.5, tips: smooth(t, 0.05, 0.25), bite: smooth(t, 0.2, 0.4), horiz: smooth(t, 0.2, 0.4), level: smooth(t, 0.55, 0.9) }) },
   { name: 'From above', title: 'One curve through the arch', dur: 9, cam: () => ({ pos: [0, 400, -60], target: [0, 0, 8] }),
-    text: (C) => `<p>Look down on the levelled head and forget height: teeth, canals and lower jawbone pile up into a horseshoe.</p>
+    text: (C) => `<p>Look down on the head and forget height: teeth, canals and lower jawbone pile up into a horseshoe.</p>
       <p>A smooth <span class="b">curve</span> is drawn through its middle and continued straight at both ends. There is a single curve
       for both jaws; where the two dental arches do not line up, it runs between them.</p>
       <p class="fact">${Math.round(C.L)} mm long here, never bending tighter than a ${Math.round(C.m.info.min_radius)} mm radius.</p>`,
@@ -294,7 +296,7 @@ const S = { ...BASE };
 const cache = {};
 const tags = {};
 for (const [k, html] of Object.entries({ s: '<i class="v b">s</i>', d: '<i class="v r">d</i>', z: '<i class="v">z</i>',
-  bite: '<span class="g">bite plane</span>', horiz: 'scanner’s horizontal' })) {
+  bite: '<span class="g">bite plane</span>', horiz: 'horizontal' })) {
   const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = html; document.body.appendChild(el); tags[k] = el;
 }
 function place(el, world, alpha) {
@@ -408,7 +410,7 @@ function update(dt, time) {
   place(tags.z, world([a.x, a.y, C.zc + 27]), S.triad);
   const edge = new THREE.Vector3(0, 62, 0);
   place(tags.bite, C.bite.localToWorld(edge.clone()), S.bite * (1 - S.squash));
-  place(tags.horiz, C.horiz.localToWorld(edge.clone().set(0, -62, 0)), S.horiz * (1 - S.level));
+  place(tags.horiz, C.horiz.localToWorld(edge.clone().set(0, -62, 0)), S.horiz * (1 - S.squash));
 
   // camera
   if (follow) {

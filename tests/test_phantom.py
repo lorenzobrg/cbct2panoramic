@@ -40,7 +40,8 @@ def test_layout_right_is_left_and_up_is_up(full):
 
 
 def test_millimetres_are_true(full):
-    pano = panoramic(*full, device="cpu", orientation="raw", pixel=0.25)
+    # in the levelled view: tipping the head (the default) makes teeth lean in the image, as in a radiograph
+    pano = panoramic(*full, device="cpu", orientation="raw", pixel=0.25, pitch=0.0)
     # height of a tooth: rows are true heights
     rows = np.nonzero((pano.labels == 13).any(1))[0]
     height = (rows[-1] - rows[0] + 1) * pano.pixel
@@ -101,7 +102,7 @@ def test_single_jaw(full, jaw):
 
 def test_tilted_head_is_levelled():
     image, labels = phantom.build(tilt_deg=12.0)
-    pano = panoramic(image, labels, device="cpu", orientation="raw")
+    pano = panoramic(image, labels, device="cpu", orientation="raw", pitch=0.0)
     assert abs(pano.info["tilt_deg"] - 12.0) < 3.0
     rows = [centroid(pano.labels, [i])[0] for i in (16, 13, 11, 21, 23, 26)]
     assert max(rows) - min(rows) < 2.0 / pano.pixel, "the upper teeth are not on one level"
@@ -111,8 +112,9 @@ def test_tilted_head_is_levelled():
 
 
 def test_pitch_tips_the_bite_line(full):
-    flat = panoramic(*full, device="cpu", orientation="raw")
-    smile = panoramic(*full, device="cpu", orientation="raw", pitch=8.0)
+    flat = panoramic(*full, device="cpu", orientation="raw", pitch=0.0)
+    smile = panoramic(*full, device="cpu", orientation="raw")  # the default: 8 degrees
+    assert smile.info["pitch_deg"] == 8.0
 
     def rise(p):  # how much higher the first molars sit than the central incisors, in mm
         return (centroid(p.labels, [11, 21])[0] - centroid(p.labels, [16, 26])[0]) * p.pixel
@@ -120,6 +122,8 @@ def test_pitch_tips_the_bite_line(full):
     assert abs(rise(flat)) < 1.0
     assert 2.0 < rise(smile) < 8.0, "chin-down pitch must lift the back teeth: a smile, not a frown"
     assert smile.info["coverage"] == 1.0
+    # tipping is a change of view only: the same arch, ending in the same places
+    assert abs(smile.info["arch_length"] - flat.info["arch_length"]) < 0.02 * flat.info["arch_length"]
 
 
 def test_header_orientation(full):
