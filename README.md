@@ -27,9 +27,9 @@ pip install torch            # the build for your GPU (CUDA or ROCm); the CPU bu
 pip install .                # this package: the cbct2pano command and the cbctpano module
 ```
 
-The segmentation network (`cbctseg`, the lab's 77-structure model trained on ToothFairy3) is a separate package and
-is **not public yet**. With access to it, `pip install ".[seg]"` adds it and `cbct2pano scan.nii.gz` runs from the
-scan alone. Without it, give the segmentation yourself:
+The segmentation network is a full-resolution nnU-Net trained on ToothFairy3 (77 structures). It is a separate
+package and is **not public**: where it is installed, `cbct2pano scan.nii.gz` runs from the scan alone. Without it,
+give the segmentation yourself:
 
 ```bash
 cbct2pano scan.nii.gz --seg scan_seg.nii.gz
@@ -152,7 +152,7 @@ levelled on that jaw's own occlusal plane:
 | `--gamma G` | 1 (1.6 for `mip`) | below 1 brightens soft tissue |
 | `--bits` | 8 | 16 for a 16-bit PNG |
 | `--orientation` | `header` | `raw` for files whose header is wrong but whose array is already in the ToothFairy3 layout (the ToothFairy3 files themselves) |
-| `--weights DIR`, `--seg-model two\|one` | cbctseg's | segmentation weights folder (or `$CBCTSEG_WEIGHTS`) and model |
+| `--weights DIR`, `--seg-model two\|one` | the network's own | segmentation weights folder (or `$CBCT2PANO_WEIGHTS`) and model |
 | `--device` | `cuda` if available | `cpu` works too |
 
 ## From Python
@@ -221,9 +221,9 @@ The same rules on an open mouth with shifted jaws, crowns, an implant and missin
 
 ## Tested on
 
-- ToothFairy3, all 556 distinct scans (segmented with cbctseg, never with the reference labels): no failure; 524
+- ToothFairy3, all 556 distinct scans (segmented with the network, never with the reference labels): no failure; 524
   with 100% of teeth, pulps and canals in the slab, the lowest at 98.6%, always because stray segmentation far
-  from the jaws was left out. The 50 test scans also from scan to segmentation to panoramic on a cluster GPU.
+  from the jaws was left out. The 50 test scans also from scan to segmentation to panoramic on a CUDA GPU.
 - 108 clinical DICOM scans from other scanners (0.08–0.24 mm voxels, from a few teeth to the whole head): no
   failure; 84 with 100% in the slab, the lowest at 96.3% (false teeth in the ear region of a whole-head scan, left
   out).
@@ -264,11 +264,10 @@ the back, or the opposite). `--no-tilt` keeps the edges straight and the bite li
 
 | | |
 |---|---|
-| `cbctpano/` | the package: `cli.py` (the command), `api.py` (`panoramic`), `pipeline.py` and `geometry.py` (head frame, arch, focal surface, slab), `tone.py` (styles), `segment.py` (bridge to cbctseg), `labels.py` (ToothFairy3 ids) |
+| `cbctpano/` | the package: `cli.py` (the command), `api.py` (`panoramic`), `pipeline.py` and `geometry.py` (head frame, arch, focal surface, slab), `tone.py` (styles), `segment.py` (loads the segmentation network when it is installed), `labels.py` (ToothFairy3 ids) |
 | `tests/` | the synthetic phantom and its tests (`pytest tests`) |
 | `docs/` | the images of this page; `make_figures.py` renders the still ones again |
 | `docs/tutorial/` | the interactive 3D page the animations were recorded from (see below) |
-| `cluster/` | the SLURM scripts and sweeps used to test on whole datasets (paths are those of the lab's cluster) |
 
 To open the 3D page yourself (drag to turn the head, step through at your own pace), export the two scans it shows
 and serve the folder:
@@ -282,4 +281,6 @@ python -m http.server -d docs/tutorial 8000  # then open http://localhost:8000
 ```
 
 The images and animations of this page are made from scans of the
-[ToothFairy3](https://ditto.ing.unimore.it/toothfairy3/) training set (CC BY-SA 4.0), segmented with cbctseg.
+[ToothFairy3](https://ditto.ing.unimore.it/toothfairy3/) training set, segmented with the network above. ToothFairy3
+is released under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/); the files in `docs/` that
+show its scans carry the same licence.

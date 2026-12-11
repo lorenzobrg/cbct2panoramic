@@ -1,4 +1,4 @@
-"""ToothFairy3 label ids (the 77 classes of cbctseg) grouped by the role they play in the panoramic geometry."""
+"""ToothFairy3 label ids (77 classes) grouped by the role they play in the panoramic geometry."""
 import numpy as np
 
 MANDIBLE, MAXILLA, CANAL, SINUS, PHARYNX, METAL, TOOTH_UP, TOOTH_LOW, SMALL_CANAL, PULP_UP, PULP_LOW, PULP = range(1, 13)
@@ -20,7 +20,7 @@ GROUP_OF[31:49] = TOOTH_LOW
 GROUP_OF[[103, 104, 105]] = SMALL_CANAL
 GROUP_OF[111:129] = PULP_UP
 GROUP_OF[131:149] = PULP_LOW
-GROUP_OF[50] = PULP  # cbctseg --pulp single
+GROUP_OF[50] = PULP  # all pulps as one label
 GROUP_OF[[19, 20, 29, 30, 39, 40, 119, 120, 129, 130, 139, 140]] = 0  # not FDI numbers
 
 # Structures the panoramic must never miss: every voxel of these lies inside the sampled slab.
