@@ -43,7 +43,7 @@ def find_seg(seg, scan, many):
 def main(argv=None):
     p = argparse.ArgumentParser(
         prog="cbct2pano",
-        description="Panoramic image from a CBCT scan. The scan is segmented into 77 structures (cbctseg) and the "
+        description="Panoramic image from a CBCT scan. The scan is segmented into 77 structures and the "
                     "panoramic is built around them: every tooth, pulp and canal is inside the sampled slab.")
     p.add_argument("input", type=Path, help="a scan (.nii.gz, .nii, .mha, .nrrd), a DICOM folder, or a folder of scans")
     p.add_argument("output", type=Path, nargs="?", help="output .png (one scan) or folder (default: <scan>_pano.png "
@@ -76,8 +76,8 @@ def main(argv=None):
     p.add_argument("--orientation", choices=["header", "raw"], default="header",
                    help="header (default): orient the scan by its file header; raw: use the array as stored "
                         "(ToothFairy3 files)")
-    p.add_argument("--weights", type=Path, help="segmentation weights folder (default: $CBCTSEG_WEIGHTS or cbctseg's)")
-    p.add_argument("--seg-model", choices=["two", "one"], default="two", help="cbctseg model (one is ~2x faster)")
+    p.add_argument("--weights", type=Path, help="segmentation weights folder (default: $CBCT2PANO_WEIGHTS or the network's own)")
+    p.add_argument("--seg-model", choices=["two", "one"], default="two", help="segmentation with two networks (default) or one (~2x faster)")
     p.add_argument("--device", help="cuda (default when available) or cpu")
     args = p.parse_args(argv)
 

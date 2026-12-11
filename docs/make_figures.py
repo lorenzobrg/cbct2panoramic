@@ -1,8 +1,8 @@
-"""Renders the images of the README from ToothFairy3 training scans (public, CC BY-SA 4.0).
+"""Renders the images of the README from ToothFairy3 training scans (CC BY-NC-SA 4.0).
 
     python docs/make_figures.py <ToothFairy3 dir> <segmentations dir>
 
-The segmentations are cbctseg's predictions, one <scan name>.nii.gz per scan."""
+The segmentations are the network's predictions, one <scan name>.nii.gz per scan."""
 import sys
 from pathlib import Path
 

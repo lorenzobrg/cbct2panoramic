@@ -10,7 +10,7 @@ import torch
 from .pipeline import STYLES, Geometry, build_geometry, render
 from .tone import GAMMA, SHARPEN, crop_box, overlay, to_display
 
-# Voxel layout of the ToothFairy3 label set (the one cbctseg works in): axes towards the patient's Right, Posterior,
+# Voxel layout of the ToothFairy3 label set (the one the segmentation network works in): axes towards the patient's Right, Posterior,
 # Inferior. The panoramic geometry assumes it: rows go down, the arch opens backwards, left and right are known.
 LAYOUT = "RPI"
 EXTENSIONS = (".nii.gz", ".nii", ".mha", ".mhd", ".nrrd")
@@ -84,7 +84,7 @@ def panoramic(image, seg=None, *, styles=("xray",), jaw="both", pixel=None, orie
     """Panoramic images of a CBCT scan.
 
     image: SimpleITK image. seg: its segmentation (SimpleITK label image on the same grid, ToothFairy3 ids), or None
-    to compute it with `segmenter` (a cbctseg.Segmenter; one is created when missing).
+    to compute it with `segmenter` (from segment.load_segmenter; one is created when missing).
     styles: any of "xray", "mean", "mip", "slice". jaw: "both", "upper" or "lower".
     tilt: level the bite (occlusal plane) whatever the head's position in the scanner. pitch: degrees of chin-down
     tip added after that; 0 gives a flat bite line, about 8 the gentle smile of a conventional panoramic.
