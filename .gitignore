@@ -1,24 +1,9 @@
-# Python
-__pycache__/
-*.pyc
-*.pyo
 .venv/
-venv/
-env/
-
-# Data — kept local, not in history
-raw/
-seg/
-tests/
-
-# Run outputs (regenerable)
-outputs/
-
-# Interim artefacts
-*.npy
-
-# OS / editor cruft
-.DS_Store
-.idea/
-.vscode/
-*.swp
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+third_party/
+/out/
+/logs/
+docs/tutorial/data/
